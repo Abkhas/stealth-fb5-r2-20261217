@@ -2,7 +2,7 @@
 import { VIEW, PALETTE, TOOLS, TOOL_BY_ID, REQUIRED_CHARTS, SURFACES, FONT_DISPLAY } from '../config.js';
 import { clamp } from '../math.js';
 import { formatMoney, formatMultiplier, lossMultiplier } from '../loot.js';
-import { suspicionColor } from '../suspicion.js';
+import { suspicionColor, SUSPICION } from '../suspicion.js';
 import { guardStateLabel } from '../guardAI.js';
 import { ROUNDS } from '../data/rounds.js';
 import {
@@ -198,30 +198,33 @@ function drawLedger(ctx, world) {
   strokeRoundRect(ctx, cx - 2, y + 364, w - 20, 48, 9, PALETTE.teal, 1.4);
   const lit = world.player.exposure > 0.45;
   drawText(ctx, 'EXPOSURE', cx + 6, y + 379, { size: 9.5, weight: 800, color: PALETTE.tealDark, letterSpacing: 0.6 });
-  drawText(ctx, lit ? 'LIT' : 'SHADOW', cx + 6, y + 401, { size: 15, weight: 900, color: lit ? PALETTE.goldDark : PALETTE.tealDark });
+  drawText(ctx, world.player.inTideShadow ? 'TIDE SHADOW' : lit ? 'LIT' : 'SHADOW', cx + 6, y + 401, {
+    size: world.player.inTideShadow ? 12.5 : 15, weight: 900, color: lit && !world.player.inTideShadow ? PALETTE.goldDark : PALETTE.tealDark,
+  });
   drawText(ctx, (SURFACES[world.player.surface] || SURFACES.stone).label, right - 4, y + 401, {
     size: 10, weight: 800, align: 'right', color: PALETTE.inkSoft,
   });
 
-  // CONTROLS.
+  // ARCHIVE SCALE.
   fillRoundRect(ctx, cx - 2, y + 420, w - 20, 128, 9, '#fffaf0');
   strokeRoundRect(ctx, cx - 2, y + 420, w - 20, 128, 9, '#d8bd93', 1.4);
-  drawText(ctx, 'CONTROLS', cx + 6, y + 435, { size: 9.5, weight: 800, color: PALETTE.tealDark, letterSpacing: 0.6 });
-  const rows = [
-    ['WASD / ARROWS', 'MOVE'],
-    ['SHIFT', 'SNEAK'],
-    ['MOUSE', 'AIM'],
-    ['SPACE / CLICK', 'USE TOOL'],
-    ['1-6', 'SELECT TOOL'],
-    ['B', 'BUY SELECTED'],
-    ['E', 'BANK / CAST OFF'],
-    ['R', 'RESTART'],
-    ['P / M', 'PAUSE / MUTE'],
+  drawText(ctx, 'ARCHIVE SCALE', cx + 6, y + 435, { size: 9.5, weight: 800, color: PALETTE.tealDark, letterSpacing: 0.6 });
+  const scaleChips = [
+    { value: '14', label: 'ROUNDS', fill: '#fff1c2', stroke: PALETTE.goldDark, color: PALETTE.goldDark },
+    { value: '72', label: 'KEEPERS', fill: '#e9f8f1', stroke: PALETTE.teal, color: PALETTE.tealDark },
+    { value: '7', label: 'KINDS', fill: '#fff0e6', stroke: PALETTE.coral, color: PALETTE.coralDark },
+    { value: '6', label: 'TOOLS', fill: '#eef2ff', stroke: '#4a5aa8', color: '#2f3b7a' },
   ];
-  rows.forEach(([key, action], index) => {
-    const ry = y + 450 + index * 11.5;
-    drawText(ctx, key, cx + 6, ry, { size: 8.5, weight: 800, color: PALETTE.ink });
-    drawText(ctx, action, right - 4, ry, { size: 8.5, weight: 700, align: 'right', color: PALETTE.inkSoft });
+  const chipW = (w - 26) / 2;
+  scaleChips.forEach((chip, index) => {
+    const col = index % 2;
+    const row = Math.floor(index / 2);
+    const bx = cx - 2 + col * (chipW + 6);
+    const by = y + 444 + row * 48;
+    fillRoundRect(ctx, bx, by, chipW, 42, 7, chip.fill);
+    strokeRoundRect(ctx, bx, by, chipW, 42, 7, chip.stroke, 1.5);
+    drawText(ctx, chip.value, bx + chipW / 2, by + 21, { size: 19, weight: 900, align: 'center', color: PALETTE.ink });
+    drawText(ctx, chip.label, bx + chipW / 2, by + 35, { size: 8.2, weight: 900, align: 'center', color: chip.color, letterSpacing: 0.6 });
   });
 }
 
@@ -294,12 +297,13 @@ function drawRoster(ctx, world) {
     if (fillW > 1) {
       fillRoundRect(ctx, left + 12, barY, fillW, barH, barH / 2, suspicionColor(guard.suspicion));
     }
-    // Near-miss threshold tick at 70%.
+    // Near-miss threshold tick at SUSPICION.nearMiss.
+    const tickX = left + 12 + barW * (SUSPICION.nearMiss / 100);
     ctx.strokeStyle = 'rgba(23, 63, 67, 0.55)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(left + 12 + barW * 0.7, barY - 1);
-    ctx.lineTo(left + 12 + barW * 0.7, barY + barH + 1);
+    ctx.moveTo(tickX, barY - 1);
+    ctx.lineTo(tickX, barY + barH + 1);
     ctx.stroke();
     strokeRoundRect(ctx, left + 12, barY, barW, barH, barH / 2, PALETTE.ink, 1.3);
 
@@ -310,7 +314,7 @@ function drawRoster(ctx, world) {
     fillRoundRect(ctx, left + 12, stateY, pillW, 14, 7, alerted ? '#fff' : 'rgba(255,255,255,0.72)');
     strokeRoundRect(ctx, left + 12, stateY, pillW, 14, 7, stateColor, 1);
     drawText(ctx, stateLabel, left + 12 + pillW / 2, stateY + 10, { size: 8.5, weight: 800, align: 'center', color: stateColor });
-    if (guard.suspicion >= 70 && guard.state !== 'alerted') {
+    if (guard.suspicion >= SUSPICION.nearMiss && guard.state !== 'alerted') {
       drawText(ctx, 'NEAR-MISS ZONE', right - 8, stateY + 10, { size: 8, weight: 800, align: 'right', color: PALETTE.coralDark });
     }
   });
@@ -318,7 +322,7 @@ function drawRoster(ctx, world) {
   const footY = y + h - 34;
   fillRoundRect(ctx, left, footY, right - left, 24, 8, '#e9f8f1');
   strokeRoundRect(ctx, left, footY, right - left, 24, 8, PALETTE.teal, 1.2);
-  drawText(ctx, 'NEAR MISS: 70%→20% · +$25', left + (right - left) / 2, footY + 16, {
+  drawText(ctx, `NEAR MISS: ${SUSPICION.nearMiss}%→${SUSPICION.recover}% · +$25`, left + (right - left) / 2, footY + 16, {
     size: 8.5, weight: 800, align: 'center', color: PALETTE.tealDark,
   });
 }
@@ -432,9 +436,10 @@ function drawTitleOverlay(ctx, ui, save) {
   drawText(ctx, 'then cast off before the tide bell floods the archive.', cx, 193, { size: 11.5, weight: 600, align: 'center', color: PALETTE.inkSoft });
 
   const chips = [
-    { text: '14 ROUNDS', w: 116, fill: '#fff1c2', stroke: PALETTE.goldDark, color: PALETTE.goldDark },
-    { text: '72 NAMED KEEPERS', w: 156, fill: '#e9f8f1', stroke: PALETTE.teal, color: PALETTE.tealDark },
-    { text: '6 PRICED TOOLS', w: 140, fill: '#fff0e6', stroke: PALETTE.coral, color: PALETTE.coralDark },
+    { text: '14 ROUNDS', w: 108, fill: '#fff1c2', stroke: PALETTE.goldDark, color: PALETTE.goldDark },
+    { text: '72 NAMED KEEPERS', w: 154, fill: '#e9f8f1', stroke: PALETTE.teal, color: PALETTE.tealDark },
+    { text: '7 KINDS', w: 86, fill: '#fff0e6', stroke: PALETTE.coral, color: PALETTE.coralDark },
+    { text: '6 PRICED TOOLS', w: 136, fill: '#eef2ff', stroke: '#4a5aa8', color: '#2f3b7a' },
   ];
   let chipX = cx - (chips.reduce((sum, chip) => sum + chip.w, 0) + 16) / 2;
   for (const chip of chips) {
@@ -465,7 +470,7 @@ function drawTitleOverlay(ctx, ui, save) {
   const tips = [
     '1. STEAL 3 TIDE CHARTS. Every chart adds weight and slows your escape.',
     '2. BANK 2 CHARTS AT THE SKIFF. Banked value is safe from a collar.',
-    '3. CARRY shows value × alarm multiplier = exact loss. Stay under 70% suspicion for near-miss +$25.',
+    '3. CARRY shows value × alarm multiplier = exact loss. Stay under 50% suspicion for near-miss +$25.',
     '4. CAST OFF before the tide bell. 50% / 80% / 100% of par earn 1 / 2 / 3 stars.',
   ];
   tips.forEach((tip, index) => {

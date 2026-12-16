@@ -6,6 +6,8 @@ import { World } from './world.js';
 import { ROUNDS } from './data/rounds.js';
 import { carriedCharts, canCastOff, worldCharts } from './loot.js';
 import { dist } from './math.js';
+import { shadowAt, updateTideShadow, TIDE_SHADOW } from './tideShadow.js';
+import { exposureAt } from './light.js';
 
 const CELL = 20;
 const DIRS = [
@@ -201,11 +203,77 @@ function simulate(world, pilot, seconds, opts = {}) {
 
 function stagePlay(seed) {
   const world = new World(4, { seed: seed + 4 });
-  const pilot = { path: null, pathIndex: 0, repathTimer: 0, target: null, stuckTimer: 0, lastX: world.player.x, lastY: world.player.y };
-  simulate(world, pilot, 8.5, {
-    until: (w) => w.status !== 'playing' || (w.time > 4.2 && carriedCharts(w.charts).length >= 1 && w.player.y < 360 && w.guards.some((g) => g.suspicion >= 18)),
+  const player = world.player;
+  const px = 420;
+  const py = 280;
+
+  // Headline decision: two charts banked safe ($180), one chart carried at exact loss ($289).
+  world.charts[0].state = 'banked';
+  world.charts[2].state = 'banked';
+  world.charts[1].state = 'carried';
+  world.charts[1].value = 289;
+  world.charts[1].pickedAt = 8.4;
+  world.bankedValue = 180;
+  world.stats.banked = 2;
+  world.stats.chartsPicked = 3;
+  world.purse = 50;
+  world.bonus = 50;
+  world.nearMisses = 2;
+  world.stats.nearMisses = 2;
+
+  // Put the runner inside the moving tide shadow, near its leading edge.
+  const u = px + TIDE_SHADOW.slant * (py - TIDE_SHADOW.playH / 2);
+  const targetCx = u - 60;
+  const path = TIDE_SHADOW.playW + TIDE_SHADOW.width;
+  let t = (((targetCx + TIDE_SHADOW.width / 2) / path) * TIDE_SHADOW.period) % TIDE_SHADOW.period;
+  if (t < 0) t += TIDE_SHADOW.period;
+  world.time = t;
+  world.bellRemaining = world.round.bell - t;
+  updateTideShadow(world.tideShadow, t);
+
+  player.x = px;
+  player.y = py;
+  player.aim = -0.55;
+  player.facing = player.aim;
+  player.surface = world.level.surfaceAt(px, py);
+  player.weight = 7;
+  player.slow = 0.084;
+  player.speed = 112 * (1 - player.slow);
+  const tide = shadowAt(px, py, t);
+  player.inTideShadow = tide.inside;
+  player.exposure = exposureAt(world.level, px, py, t, tide.strength);
+
+  // Varied keeper states: suspicious near-miss, recovered patrol, investigate, return, calm patrol.
+  const g = world.guards;
+  Object.assign(g[0], {
+    x: 116, y: 180, facing: Math.PI / 2, state: 'suspicious', suspicion: 62.4, peakSuspicion: 62.4,
+    nearMissArmed: true, nearMissDone: false, lastSeen: { x: px, y: py },
   });
-  // Keep the frame live: a small toast and a selected tool make the HUD state readable.
+  Object.assign(g[1], {
+    x: 300, y: 165, facing: Math.PI / 2, state: 'patrol', suspicion: 22, peakSuspicion: 62,
+    nearMissArmed: false, nearMissDone: true, lastSeen: null,
+  });
+  Object.assign(g[2], {
+    x: 310, y: 460, facing: Math.PI, state: 'investigate', suspicion: 36, peakSuspicion: 36,
+    investigate: { x: 280, y: 460, elapsed: 1.2, timer: 1.8, duration: 3.5 },
+  });
+  Object.assign(g[3], {
+    x: 484, y: 380, facing: -Math.PI / 2, state: 'return', suspicion: 12, peakSuspicion: 12,
+    patrol: { ...g[3].patrol, index: 1 },
+  });
+  Object.assign(g[4], {
+    x: 150, y: 440, facing: 0, state: 'patrol', suspicion: 4, peakSuspicion: 4,
+  });
+
+  world.nearMissBanner = {
+    guardName: g[1].name,
+    peak: 62,
+    current: 22,
+    bonus: 25,
+    t: 0.5,
+    life: 3.6,
+  };
+  world.toasts = [{ text: 'TIDE SHADOW COVERS YOU - KEEPER SIGHT ×0.62', tone: 'tool', t: 0.2, life: 2.8 }];
   world.tools.selected = 'clicker';
   return { mode: 'game', world, ui: { time: 12.4, hoverKey: null, hoverToolId: null } };
 }
@@ -220,7 +288,10 @@ function stageAlarm(seed) {
   if (world.status === 'playing') {
     const fallback = [74, 52, 36, 21, 9, 0];
     world.guards.forEach((guard, index) => {
-      if (guard.suspicion < 8) guard.suspicion = fallback[index] ?? 0;
+      if (guard.suspicion < 8) {
+        guard.suspicion = fallback[index] ?? 0;
+        guard.peakSuspicion = guard.suspicion;
+      }
     });
     if (carriedCharts(world.charts).length === 0 && world.charts[0].state === 'world') {
       world.charts[0].state = 'carried';

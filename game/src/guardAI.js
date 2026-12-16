@@ -6,6 +6,7 @@ import { createPatrolState, updatePatrol, nearestRoutePoint } from './patrol.js'
 import { canSee } from './vision.js';
 import { visualSuspicionRate, addSuspicion, decaySuspicion, SUSPICION } from './suspicion.js';
 import { exposureAt } from './light.js';
+import { shadowAt } from './tideShadow.js';
 
 export function createGuard(spawn, index = 0) {
   return {
@@ -19,6 +20,7 @@ export function createGuard(spawn, index = 0) {
     radius: GUARD.radius,
     state: 'patrol',
     suspicion: 0,
+    peakSuspicion: 0,
     lastSeen: null,
     lostTimer: 0,
     investigate: null,
@@ -59,6 +61,7 @@ function alertGuard(guard, world) {
   if (guard.state === 'alerted') return;
   guard.state = 'alerted';
   guard.suspicion = 100;
+  guard.peakSuspicion = 100;
   guard.nearMissArmed = false;
   guard.lostTimer = 0;
   guard.investigate = null;
@@ -68,13 +71,15 @@ function alertGuard(guard, world) {
 }
 
 function successNearMiss(guard, world) {
+  const peak = Math.max(guard.peakSuspicion || 0, guard.suspicion);
   guard.nearMissArmed = false;
   guard.nearMissDone = true;
   guard.state = 'patrol';
   guard.lostTimer = 0;
   guard.patrol.pauseTimer = 0.6;
   guard.patrol.learnedCooldown = 2;
-  world.onNearMiss(guard);
+  guard.peakSuspicion = guard.suspicion;
+  world.onNearMiss(guard, peak);
 }
 
 function updateAlerted(guard, world, dt, visible) {
@@ -89,6 +94,7 @@ function updateAlerted(guard, world, dt, visible) {
   if (guard.lostTimer > GUARD.chaseGiveUp) {
     guard.state = 'return';
     guard.suspicion = 55;
+    guard.peakSuspicion = 55;
     guard.lostTimer = 0;
     guard.investigate = null;
     return;
@@ -165,9 +171,11 @@ export function updateGuard(guard, world, dt) {
 
   const player = world.player;
   const level = world.level;
-  const see = canSee(guard, player.x, player.y, level, world.alarm.level);
+  const guardShadow = shadowAt(guard.x, guard.y, world.time);
+  const playerShadow = shadowAt(player.x, player.y, world.time);
+  const see = canSee(guard, player.x, player.y, level, world.alarm.level, guardShadow.strength);
   const visible = see.visible;
-  const exposure = exposureAt(level, player.x, player.y, world.time);
+  const exposure = exposureAt(level, player.x, player.y, world.time, playerShadow.strength);
 
   if (guard.state === 'alerted') {
     updateAlerted(guard, world, dt, visible);
@@ -201,6 +209,7 @@ export function updateGuard(guard, world, dt) {
       guard.state = 'patrol';
       guard.lostTimer = 0;
       guard.nearMissArmed = false;
+      guard.peakSuspicion = guard.suspicion;
       guard.patrol.pauseTimer = 0.45;
       guard.patrol.learnedCooldown = 2;
     }

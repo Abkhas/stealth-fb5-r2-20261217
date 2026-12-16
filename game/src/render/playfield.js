@@ -6,8 +6,9 @@ import { isLampOn } from '../light.js';
 import { carriedCharts, bankedCharts, canCastOff, formatMoney } from '../loot.js';
 import { guardStateLabel } from '../guardAI.js';
 import { suspicionColor } from '../suspicion.js';
+import { shadowAt, TIDE_SHADOW } from '../tideShadow.js';
 import {
-  fillRoundRect, strokeRoundRect, drawText, drawChartIcon, drawStar, roundRectPath,
+  fillRoundRect, strokeRoundRect, drawText, drawChartIcon, drawStar, roundRectPath, formatClock,
 } from './theme.js';
 
 function drawFloor(ctx) {
@@ -213,7 +214,12 @@ function drawSkiff(ctx, world) {
   for (let i = 0; i < banked.length; i += 1) {
     drawChartIcon(ctx, 98 + i * 13, 12, 14, PALETTE.teal);
   }
-  const label = world.promptText() || (ready ? 'E: CAST OFF' : `BANK ${2 - world.bankedCount} MORE TO CAST OFF`);
+  let label = near ? world.promptText() : '';
+  if (!label) {
+    label = world.carriedCount > 0
+      ? 'E: BANK CARRIED CHARTS'
+      : ready ? 'E: CAST OFF' : `BANK ${Math.max(0, 2 - world.bankedCount)} MORE TO CAST OFF`;
+  }
   const w = Math.max(118, label.length * 6.2 + 14);
   const lx = 86;
   fillRoundRect(ctx, lx, 22, w, 20, 10, ready ? '#fff3c9' : '#fffaf0');
@@ -359,6 +365,60 @@ function drawObstacles(ctx, world) {
   }
 }
 
+function drawTideShadow(ctx, world) {
+  const time = world.time;
+  const path = TIDE_SHADOW.playW + TIDE_SHADOW.width;
+  const half = TIDE_SHADOW.width / 2;
+  const slant = TIDE_SHADOW.slant;
+  const H = TIDE_SHADOW.playH;
+  const wrapped = ((time % TIDE_SHADOW.period) + TIDE_SHADOW.period) % TIDE_SHADOW.period;
+  const base = (wrapped / TIDE_SHADOW.period) * path - half;
+  ctx.save();
+  for (const offset of [-path, 0, path]) {
+    const cx = base + offset;
+    if (cx + half + Math.abs(slant) * H / 2 < -8 || cx - half - Math.abs(slant) * H / 2 > 608) continue;
+    const topL = cx - half - slant * (0 - H / 2);
+    const topR = cx + half - slant * (0 - H / 2);
+    const botL = cx - half - slant * (H - H / 2);
+    const botR = cx + half - slant * (H - H / 2);
+    ctx.beginPath();
+    ctx.moveTo(topL, 0);
+    ctx.lineTo(topR, 0);
+    ctx.lineTo(botR, H);
+    ctx.lineTo(botL, H);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(cx - half, 0, cx + half, 0);
+    grad.addColorStop(0, 'rgba(12, 74, 94, 0.18)');
+    grad.addColorStop(0.2, 'rgba(12, 74, 94, 0.42)');
+    grad.addColorStop(0.8, 'rgba(12, 74, 94, 0.42)');
+    grad.addColorStop(1, 'rgba(12, 74, 94, 0.18)');
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(143, 224, 196, 0.24)';
+    ctx.lineWidth = 2;
+    for (let k = -H; k < TIDE_SHADOW.width + H; k += 18) {
+      ctx.beginPath();
+      ctx.moveTo(cx - half + k, 0);
+      ctx.lineTo(cx - half + k - slant * H, H);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(143, 224, 196, 0.72)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(topL, 0);
+    ctx.lineTo(botL, H);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(topR, 0);
+    ctx.lineTo(botR, H);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawNoiseRings(ctx, world) {
   for (const ring of world.noiseRings) {
     const p = clamp(ring.t / ring.life, 0, 1);
@@ -391,24 +451,25 @@ function drawNoiseRings(ctx, world) {
 
 function coneColors(guard) {
   if (guard.state === 'alerted') {
-    return { inner: 'rgba(255, 88, 68, 0.46)', outer: 'rgba(255, 88, 68, 0.12)', stroke: 'rgba(214, 48, 36, 0.9)' };
+    return { inner: 'rgba(255, 78, 58, 0.64)', outer: 'rgba(255, 78, 58, 0.20)', stroke: 'rgba(214, 48, 36, 0.96)' };
   }
   if (guard.state === 'suspicious') {
-    return { inner: 'rgba(255, 146, 58, 0.44)', outer: 'rgba(255, 146, 58, 0.11)', stroke: 'rgba(220, 100, 30, 0.86)' };
+    return { inner: 'rgba(255, 132, 42, 0.62)', outer: 'rgba(255, 132, 42, 0.18)', stroke: 'rgba(214, 86, 20, 0.94)' };
   }
   if (guard.state === 'investigate') {
-    return { inner: 'rgba(255, 190, 76, 0.44)', outer: 'rgba(255, 190, 76, 0.11)', stroke: 'rgba(208, 132, 24, 0.84)' };
+    return { inner: 'rgba(255, 178, 52, 0.62)', outer: 'rgba(255, 178, 52, 0.18)', stroke: 'rgba(204, 124, 18, 0.92)' };
   }
-  return { inner: 'rgba(255, 218, 88, 0.50)', outer: 'rgba(255, 218, 88, 0.11)', stroke: 'rgba(198, 126, 16, 0.9)' };
+  return { inner: 'rgba(255, 210, 58, 0.66)', outer: 'rgba(255, 210, 58, 0.18)', stroke: 'rgba(190, 116, 10, 0.96)' };
 }
 
 function drawCones(ctx, world) {
   for (const guard of world.guards) {
-    const cone = buildConePolygon(guard, world.level, world.alarm.level, 30);
+    const guardShadow = shadowAt(guard.x, guard.y, world.time);
+    const cone = buildConePolygon(guard, world.level, world.alarm.level, 30, guardShadow.strength);
     const colors = coneColors(guard);
     const grad = ctx.createRadialGradient(guard.x, guard.y, 8, guard.x, guard.y, cone.len);
     grad.addColorStop(0, colors.inner);
-    grad.addColorStop(0.62, colors.inner.replace(/0\.\d+\)$/, '0.26)'));
+    grad.addColorStop(0.62, colors.inner.replace(/0\.\d+\)$/, '0.38)'));
     grad.addColorStop(1, colors.outer);
     ctx.save();
     ctx.beginPath();
@@ -418,14 +479,14 @@ function drawCones(ctx, world) {
     ctx.fillStyle = grad;
     ctx.fill();
     ctx.strokeStyle = colors.stroke;
-    ctx.lineWidth = guard.state === 'alerted' ? 3 + Math.sin(world.time * 10) * 1 : 2;
+    ctx.lineWidth = guard.state === 'alerted' ? 3.5 + Math.sin(world.time * 10) * 1 : 2.5;
     ctx.stroke();
     // Bright rim wedges at the cone mouth.
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha = 0.62;
     ctx.beginPath();
-    ctx.arc(guard.x, guard.y, Math.min(cone.len, 44), cone.start, cone.end);
+    ctx.arc(guard.x, guard.y, Math.min(cone.len, 50), cone.start, cone.end);
     ctx.strokeStyle = '#fff6c8';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.stroke();
     ctx.restore();
   }
@@ -478,59 +539,59 @@ function drawGuards(ctx, world) {
     const props = guard.props;
     ctx.save();
     // Shadow.
-    ctx.fillStyle = 'rgba(70, 40, 20, 0.24)';
+    ctx.fillStyle = 'rgba(70, 40, 20, 0.26)';
     ctx.beginPath();
-    ctx.ellipse(guard.x, guard.y + 9, 13, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(guard.x, guard.y + 12, 17, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Lantern glow.
-    const lx = guard.x + Math.cos(guard.facing) * 13;
-    const ly = guard.y + Math.sin(guard.facing) * 13;
-    const glow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 28);
-    glow.addColorStop(0, 'rgba(255, 244, 170, 0.85)');
+    const lx = guard.x + Math.cos(guard.facing) * 17;
+    const ly = guard.y + Math.sin(guard.facing) * 17;
+    const glow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 34);
+    glow.addColorStop(0, 'rgba(255, 244, 170, 0.9)');
     glow.addColorStop(1, 'rgba(255, 224, 120, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(lx, ly, 28, 0, Math.PI * 2);
+    ctx.arc(lx, ly, 34, 0, Math.PI * 2);
     ctx.fill();
 
     // Body.
     ctx.beginPath();
-    ctx.arc(guard.x, guard.y, 11, 0, Math.PI * 2);
+    ctx.arc(guard.x, guard.y, 15, 0, Math.PI * 2);
     ctx.fillStyle = props.color;
     ctx.fill();
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 3;
     ctx.strokeStyle = props.dark;
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(guard.x - 3, guard.y - 4, 4, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.arc(guard.x - 4, guard.y - 5, 5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
     ctx.fill();
 
     // Keeper cap.
     ctx.fillStyle = props.dark;
     ctx.beginPath();
-    ctx.ellipse(guard.x, guard.y - 9, 9, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(guard.x, guard.y - 12, 12, 5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillRect(guard.x - 5, guard.y - 15, 10, 6);
+    ctx.fillRect(guard.x - 7, guard.y - 20, 14, 8);
     ctx.fillStyle = PALETTE.cream;
-    ctx.fillRect(guard.x - 5, guard.y - 11, 10, 2);
+    ctx.fillRect(guard.x - 7, guard.y - 15, 14, 2.5);
 
     // Lantern.
     ctx.beginPath();
-    ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
+    ctx.arc(lx, ly, 5.5, 0, Math.PI * 2);
     ctx.fillStyle = '#fff1a6';
     ctx.fill();
     ctx.strokeStyle = '#9a6a12';
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 2;
     ctx.stroke();
 
     // Suspicion bar and state pill.
     const showBar = guard.suspicion >= 4 || guard.state !== 'patrol';
     if (showBar) {
-      const barW = 38;
+      const barW = 42;
       const bx = guard.x - barW / 2;
-      const by = guard.y - 32;
+      const by = guard.y - 40;
       fillRoundRect(ctx, bx - 2, by - 2, barW + 4, 10, 4, 'rgba(255, 250, 238, 0.94)');
       fillRoundRect(ctx, bx, by, barW * clamp(guard.suspicion / 100, 0, 1), 6, 3, suspicionColor(guard.suspicion));
       strokeRoundRect(ctx, bx - 2, by - 2, barW + 4, 10, 4, PALETTE.ink, 1.2);
@@ -547,7 +608,7 @@ function drawGuards(ctx, world) {
       ctx.strokeStyle = `rgba(232, 93, 63, ${(1 - p) * 0.8})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(guard.x, guard.y, 16 + p * 18, 0, Math.PI * 2);
+      ctx.arc(guard.x, guard.y, 20 + p * 20, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
@@ -763,25 +824,85 @@ function drawFog(ctx, world) {
   ctx.restore();
 }
 
-function drawTopLabels(ctx, world) {
-  const round = world.round;
-  const text = `ROUND ${round.id} · ${round.name.toUpperCase()}`;
-  const w = text.length * 6.4 + 20;
-  const x = 600 - w - 10;
-  fillRoundRect(ctx, x, 10, w, 23, 11, 'rgba(255, 250, 240, 0.94)');
-  strokeRoundRect(ctx, x, 10, w, 23, 11, PALETTE.tealDark, 1.6);
-  drawText(ctx, text, x + 10, 26, { size: 11.5, weight: 800, color: PALETTE.tealDark });
+function drawNextMovePanel(ctx, world) {
+  const b = world.breakdown();
+  const x = 382;
+  const y = 404;
+  const w = 208;
+  const h = 98;
+  fillRoundRect(ctx, x, y, w, h, 10, 'rgba(255, 250, 240, 0.96)');
+  strokeRoundRect(ctx, x, y, w, h, 10, PALETTE.tealDark, 2);
+  ctx.save();
+  roundRectPath(ctx, x + 1, y + 1, w - 2, 19, 9);
+  ctx.clip();
+  ctx.fillStyle = '#e9f8f1';
+  ctx.fillRect(x + 1, y + 1, w - 2, 20);
+  ctx.restore();
+  drawText(ctx, 'NEXT MOVE', x + 9, y + 14, { size: 10, weight: 900, color: PALETTE.tealDark, letterSpacing: 0.8 });
+  drawText(ctx, `ROUND ${world.round.id}`, x + w - 9, y + 14, { size: 9, weight: 800, align: 'right', color: PALETTE.inkSoft });
+
+  const seen = b.seenPercent;
+  const seenColor = seen >= 100 ? PALETTE.alarm : seen >= 50 ? PALETTE.coralDark : seen >= 28 ? PALETTE.goldDark : PALETTE.tealDark;
+  drawText(ctx, `SEEN ${seen.toFixed(1)}%`, x + 9, y + 37, { size: 15, weight: 900, color: seenColor });
+  drawText(ctx, seen >= 50 ? 'NEAR-MISS ZONE' : 'SAFE < 50%', x + w - 9, y + 36, {
+    size: 8.5, weight: 800, align: 'right', color: seen >= 50 ? PALETTE.coralDark : PALETTE.tealDark,
+  });
+
+  const sh = b.shadow;
+  const shadowText = sh.inside ? `HERE ${sh.timer.toFixed(1)}s` : `IN ${sh.timer.toFixed(1)}s`;
+  drawText(ctx, 'TIDE SHADOW', x + 9, y + 54, { size: 8.5, weight: 800, color: PALETTE.tealDark, letterSpacing: 0.4 });
+  drawText(ctx, shadowText, x + 86, y + 54, { size: 10, weight: 900, color: sh.inside ? PALETTE.tealDark : PALETTE.inkSoft });
+  drawText(ctx, `BELL ${formatClock(b.bellRemaining)}`, x + w - 9, y + 54, {
+    size: 8.5, weight: 800, align: 'right', color: b.bellRemaining <= 30 ? PALETTE.coralDark : PALETTE.inkSoft,
+  });
+
+  fillRoundRect(ctx, x + 6, y + 62, 96, 30, 6, '#e9f8f1');
+  strokeRoundRect(ctx, x + 6, y + 62, 96, 30, 6, PALETTE.teal, 1.2);
+  drawText(ctx, 'BANK SAFE', x + 12, y + 73, { size: 7.5, weight: 800, color: PALETTE.tealDark, letterSpacing: 0.4 });
+  drawText(ctx, formatMoney(b.bankedValue), x + 12, y + 87, { size: 14, weight: 900, color: PALETTE.ink });
+
+  fillRoundRect(ctx, x + 106, y + 62, 96, 30, 6, '#fff0e6');
+  strokeRoundRect(ctx, x + 106, y + 62, 96, 30, 6, PALETTE.coral, 1.2);
+  drawText(ctx, `CARRY ${formatMoney(b.carriedValue)}`, x + 112, y + 73, { size: 7.5, weight: 800, color: PALETTE.coralDark, letterSpacing: 0.2 });
+  drawText(ctx, `LOSS ${formatMoney(b.exactLoss)}`, x + 112, y + 87, { size: 12.5, weight: 900, color: PALETTE.coralDark });
+}
+
+function drawNearMissBanner(ctx, world) {
+  const banner = world.nearMissBanner;
+  if (!banner) return;
+  const remain = banner.life - banner.t;
+  if (remain <= 0) return;
+  const alpha = remain < 0.4 ? remain / 0.4 : 1;
+  const x = 10;
+  const y = 44;
+  const w = 356;
+  const h = 34;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  fillRoundRect(ctx, x, y, w, h, 9, 'rgba(226, 248, 238, 0.97)');
+  strokeRoundRect(ctx, x, y, w, h, 9, PALETTE.ok, 2.2);
+  fillRoundRect(ctx, x + 1, y + 1, 7, h - 2, 3, PALETTE.ok);
+  drawText(ctx, `NEAR-MISS RECOVERY · +$${banner.bonus}`, x + 15, y + 13, {
+    size: 9.5, weight: 900, color: '#145c40', letterSpacing: 0.5,
+  });
+  drawText(ctx, `${banner.guardName.toUpperCase()}  ${banner.peak}% → ${banner.current}%`, x + 15, y + 27, {
+    size: 12, weight: 900, color: PALETTE.ink, maxWidth: w - 24,
+  });
+  const frac = clamp(1 - banner.current / Math.max(1, banner.peak), 0, 1);
+  fillRoundRect(ctx, x + w - 86, y + 8, 76, 6, 3, '#c9e9dc');
+  fillRoundRect(ctx, x + w - 86, y + 8, 76 * frac, 6, 3, PALETTE.ok);
+  ctx.restore();
 }
 
 function drawPrompt(ctx, world) {
   const prompt = world.promptText();
   if (!prompt) return;
   const w = prompt.length * 8.2 + 30;
-  const x = 300 - w / 2;
+  const x = Math.max(8, Math.min(300 - w / 2, 376 - w));
   const y = 480;
   fillRoundRect(ctx, x, y, w, 26, 13, '#fff8e6');
   strokeRoundRect(ctx, x, y, w, 26, 13, PALETTE.goldDark, 2);
-  drawText(ctx, prompt, 300, y + 18, { size: 13.5, weight: 800, align: 'center', color: PALETTE.ink });
+  drawText(ctx, prompt, x + w / 2, y + 18, { size: 13.5, weight: 800, align: 'center', color: PALETTE.ink });
 }
 
 export function drawPlayfield(ctx, world, ui) {
@@ -801,6 +922,7 @@ export function drawPlayfield(ctx, world, ui) {
   drawSkiff(ctx, world);
   drawCharts(ctx, world);
   drawObstacles(ctx, world);
+  drawTideShadow(ctx, world);
   drawNoiseRings(ctx, world);
   drawCones(ctx, world);
   drawRoutes(ctx, world);
@@ -808,7 +930,8 @@ export function drawPlayfield(ctx, world, ui) {
   drawPlayer(ctx, world, ui);
   drawEffects(ctx, world);
   drawFog(ctx, world);
-  drawTopLabels(ctx, world);
+  drawNearMissBanner(ctx, world);
+  drawNextMovePanel(ctx, world);
   drawActivePills(ctx, world);
   drawPrompt(ctx, world);
 

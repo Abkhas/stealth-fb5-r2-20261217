@@ -152,6 +152,7 @@ try {
   await click(512, 270);
   s = await waitFor(async () => { const v = await state(); return v.mode === 'game' ? v : null; }, 3000, 'start round');
   check('start button enters round 1', s.mode === 'game' && s.round === 0 && s.status === 'playing', `round ${s.round + 1}`);
+  check('starter kit stocks 6 tools', Object.values(s.inv).length === 6 && Object.values(s.inv).every((n) => n === 1), JSON.stringify(s.inv));
 
   const x0 = s.x;
   await key('KeyD', 'd', 68, 550);
@@ -168,19 +169,19 @@ try {
   await key('Digit1', '1', 49);
   await key('KeyB', 'b', 66);
   s = await state();
-  check('B buys selected clicker', s.purse === 38 && s.inv.clicker === 1, `purse ${s.purse}, clicker ${s.inv.clicker}`);
+  check('B buys selected clicker', s.purse === 38 && s.inv.clicker === 2, `purse ${s.purse}, clicker ${s.inv.clicker}`);
 
   await move(520, 300);
   await key('Space', ' ', 32);
   await sleep(180);
   s = await state();
-  check('Space throws clicker at cursor', s.inv.clicker === 0 && s.stats.throws === 1, `throws ${s.stats.throws}`);
+  check('Space throws clicker at cursor', s.inv.clicker === 1 && s.stats.throws === 1, `throws ${s.stats.throws}`);
 
   await key('Digit3', '3', 51);
   await key('KeyB', 'b', 66);
   await key('Space', ' ', 32);
   s = await state();
-  check('foghorn buys and masks noise', s.inv.foghorn === 0 && s.stats.foghorns === 1 && s.active.foghorn > 0, `active ${s.active.foghorn.toFixed(1)}s`);
+  check('foghorn buys and masks noise', s.inv.foghorn === 1 && s.stats.foghorns === 1 && s.active.foghorn > 0, `active ${s.active.foghorn.toFixed(1)}s`);
 
   await key('KeyM', 'm', 77);
   s = await state();
@@ -200,7 +201,7 @@ try {
   // Toolbar buy strip is a real mouse click: Clicker card buy strip center (232, 628).
   await click(232, 628);
   s = await state();
-  check('toolbar buy strip buys with mouse', s.purse === 38 && s.inv.clicker === 1, `purse ${s.purse}, clicker ${s.inv.clicker}`);
+  check('toolbar buy strip buys with mouse', s.purse === 38 && s.inv.clicker === 2, `purse ${s.purse}, clicker ${s.inv.clicker}`);
 
   // Put the player at the skiff with the round's charts, then bank and cast off with real E presses.
   await evaluate(`(() => {

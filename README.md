@@ -31,10 +31,12 @@ Open http://localhost:8080 in desktop Chrome. The game is plain static files in 
 - Each round has 3 tide charts with different values and weights. Weight slows your escape.
 - `BANK` value is safe. `CARRY` shows `value x alarm multiplier = exact loss`; a collar loses carried charts and fines the exact loss, while banked value is untouched.
 - Alarm levels raise the loss multiplier (x1, x1.5, x2, x2.5), widen cones and start a lockdown timer.
-- Tools: Brass Clicker $12, Gull Whistle $18, Fog-Bell $30, Lamp Snuffer $22, Soft Soles $16, Tide Glass $20.
+- Tools: Brass Clicker $12, Gull Whistle $18, Fog-Bell $30, Lamp Snuffer $22, Soft Soles $16, Tide Glass $20. Every round starts with one of each tool stocked; buy more with `B`.
 - Noise depends on surface (stone, dock, rug, grate, water). Thrown clickers pull keepers; the Fog Bell masks all noise.
-- Guards build suspicion to 100, call the alarm, chase and collar. Drop below 50% before they reach 100% for a near-miss bonus and recovery.
+- A moving tide-shadow band sweeps the archive every 22s. Inside it, your exposure drops to 28% and keeper sight shortens to 62%; the NEXT MOVE panel shows when it reaches or leaves you.
+- Guards build suspicion to 100, call the alarm, chase and collar. Cross 50% and escape down to 25% or lower for a near-miss recovery banner and +$25.
 - Patrol learning remembers repeated trouble spots and adds them as stops on later rounds.
+- The NEXT MOVE panel shows exact seen%, shadow timer, bell timer, bank-safe value and carry exact loss.
 - Stars at 50% / 80% / 100% of par. Bank 2 charts to cast off.
 
 ## Screenshots

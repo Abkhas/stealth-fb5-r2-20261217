@@ -4,6 +4,7 @@ import { dist } from './math.js';
 import { carriedWeight, pickupChart } from './loot.js';
 import { emitFootstep } from './noise.js';
 import { exposureAt } from './light.js';
+import { shadowAt } from './tideShadow.js';
 
 export function createPlayer(level) {
   return {
@@ -20,6 +21,7 @@ export function createPlayer(level) {
     stepTimer: 0.08,
     graceTimer: 0,
     exposure: 0.1,
+    inTideShadow: false,
     surface: 'stone',
     hurtFlash: 0,
     pickupPulse: 0,
@@ -71,7 +73,9 @@ export function updatePlayer(world, dt, input) {
   player.facing = player.aim;
 
   player.surface = world.level.surfaceAt(player.x, player.y);
-  player.exposure = exposureAt(world.level, player.x, player.y, world.time);
+  const tide = shadowAt(player.x, player.y, world.time);
+  player.inTideShadow = tide.inside;
+  player.exposure = exposureAt(world.level, player.x, player.y, world.time, tide.strength);
 
   if (player.moving) {
     player.stepTimer -= dt;

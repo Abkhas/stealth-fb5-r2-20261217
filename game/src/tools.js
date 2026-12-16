@@ -4,7 +4,7 @@ import { douseLamp, nearestLamp } from './light.js';
 
 export function createToolState() {
   return {
-    inventory: Object.fromEntries(TOOLS.map((tool) => [tool.id, 0])),
+    inventory: Object.fromEntries(TOOLS.map((tool) => [tool.id, 1])),
     cooldowns: Object.fromEntries(TOOLS.map((tool) => [tool.id, 0])),
     active: { foghorn: 0, softsoles: 0, tideglass: 0 },
     selected: 'clicker',

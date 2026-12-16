@@ -26,6 +26,7 @@ export function decaySuspicion(guard, dt) {
 
 export function addSuspicion(guard, amount) {
   guard.suspicion = clamp(guard.suspicion + amount, 0, 100);
+  guard.peakSuspicion = Math.max(guard.peakSuspicion || 0, guard.suspicion);
   return guard.suspicion;
 }
 

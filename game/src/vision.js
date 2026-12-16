@@ -1,17 +1,21 @@
 // Raycast cone geometry and visual line-of-sight checks.
 import { angleDiff, clamp } from './math.js';
 import { ALARM } from './config.js';
+import { TIDE_SHADOW } from './tideShadow.js';
 
-export function coneLength(guard, alarmLevel) {
-  return guard.props.coneLen * (1 + alarmLevel * ALARM.coneBoost);
+const CONE_LENGTH_SCALE = 1.15;
+
+export function coneLength(guard, alarmLevel, shadowStrength = 0) {
+  const shadowMul = 1 - (1 - TIDE_SHADOW.sightMul) * clamp(shadowStrength, 0, 1);
+  return guard.props.coneLen * CONE_LENGTH_SCALE * (1 + alarmLevel * ALARM.coneBoost) * shadowMul;
 }
 
 export function coneFov(guard) {
   return (guard.props.fovDeg * Math.PI) / 180;
 }
 
-export function buildConePolygon(guard, level, alarmLevel, rays = 30) {
-  const len = coneLength(guard, alarmLevel);
+export function buildConePolygon(guard, level, alarmLevel, rays = 30, shadowStrength = 0) {
+  const len = coneLength(guard, alarmLevel, shadowStrength);
   const fov = coneFov(guard);
   const start = guard.facing - fov / 2;
   const points = [{ x: guard.x, y: guard.y }];
@@ -28,8 +32,8 @@ export function buildConePolygon(guard, level, alarmLevel, rays = 30) {
   return { len, fov, start, end: start + fov, points };
 }
 
-export function canSee(guard, px, py, level, alarmLevel) {
-  const len = coneLength(guard, alarmLevel);
+export function canSee(guard, px, py, level, alarmLevel, shadowStrength = 0) {
+  const len = coneLength(guard, alarmLevel, shadowStrength);
   const dx = px - guard.x;
   const dy = py - guard.y;
   const distance = Math.hypot(dx, dy);
@@ -42,8 +46,8 @@ export function canSee(guard, px, py, level, alarmLevel) {
   return { visible: true, dist: distance, len };
 }
 
-export function coneContains(guard, px, py, level, alarmLevel) {
-  return canSee(guard, px, py, level, alarmLevel).visible;
+export function coneContains(guard, px, py, level, alarmLevel, shadowStrength = 0) {
+  return canSee(guard, px, py, level, alarmLevel, shadowStrength).visible;
 }
 
 export function exposureLabel(exposure) {
@@ -52,7 +56,7 @@ export function exposureLabel(exposure) {
   return 'LIT';
 }
 
-export function visibilityRatio(guard, px, py, level, alarmLevel) {
-  const len = coneLength(guard, alarmLevel);
+export function visibilityRatio(guard, px, py, level, alarmLevel, shadowStrength = 0) {
+  const len = coneLength(guard, alarmLevel, shadowStrength);
   return clamp(1 - Math.hypot(px - guard.x, py - guard.y) / len, 0, 1);
 }

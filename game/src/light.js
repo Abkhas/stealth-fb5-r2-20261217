@@ -13,7 +13,7 @@ export function activeLamps(level, time) {
   return level.lamps.filter((lamp) => isLampOn(lamp, time));
 }
 
-export function exposureAt(level, x, y, time) {
+export function exposureAt(level, x, y, time, shadowStrength = 0) {
   let best = 0;
   for (const lamp of level.lamps) {
     if (!isLampOn(lamp, time)) continue;
@@ -22,7 +22,8 @@ export function exposureAt(level, x, y, time) {
     const value = 1 - d / lamp.radius;
     if (value > best) best = value;
   }
-  return clamp(0.1 + best * 0.9, 0.1, 1);
+  const shadowMul = 1 - 0.72 * clamp(shadowStrength, 0, 1);
+  return clamp(0.1 + best * 0.9 * shadowMul, 0.1, 1);
 }
 
 export function nearestLamp(level, x, y, time, maxDist = 96) {

@@ -14,6 +14,7 @@ import {
 } from './loot.js';
 import { REQUIRED_CHARTS, STIPEND, PLAYER, ALARM } from './config.js';
 import { dist } from './math.js';
+import { createTideShadow, updateTideShadow, shadowAt } from './tideShadow.js';
 
 const FAIL_TEXT = {
   bell: 'THE TIDE BELL RANG - THE ARCHIVE FLOODED',
@@ -31,6 +32,8 @@ export class World {
     this.charts = this.level.charts;
     this.tools = createToolState();
     this.alarm = createAlarmState();
+    this.tideShadow = createTideShadow();
+    this.nearMissBanner = null;
     this.learning = options.learning instanceof PatrolLearning ? options.learning : new PatrolLearning(options.learning || null);
     this.rng = makeRng(`world-${this.round.id}-${options.seed || 1}`);
     this.time = 0;
@@ -80,8 +83,17 @@ export class World {
     return bankedCharts(this.charts).length;
   }
 
+  get seenPercent() {
+    let max = 0;
+    for (const guard of this.guards) {
+      if (guard.suspicion > max) max = guard.suspicion;
+    }
+    return Math.round(max * 10) / 10;
+  }
+
   breakdown() {
     const mult = lossMultiplier(this.alarm.level);
+    const shadow = shadowAt(this.player.x, this.player.y, this.time);
     return {
       purse: this.purse,
       bankedValue: this.bankedValue,
@@ -99,6 +111,15 @@ export class World {
       alarmLevel: this.alarm.level,
       lockdown: this.alarm.lockdown,
       bellRemaining: this.bellRemaining,
+      seenPercent: this.seenPercent,
+      shadow: {
+        inside: shadow.inside,
+        strength: shadow.strength,
+        timer: shadow.timer,
+        sightMul: shadow.sightMul,
+      },
+      shadowTimer: shadow.timer,
+      nearMissBanner: this.nearMissBanner ? { ...this.nearMissBanner } : null,
     };
   }
 
@@ -122,6 +143,10 @@ export class World {
     if (this.foghornPulse > 0) this.foghornPulse = Math.max(0, this.foghornPulse - dt * 0.8);
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.2);
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 26);
+    if (this.nearMissBanner) {
+      this.nearMissBanner.t += dt;
+      if (this.nearMissBanner.t >= this.nearMissBanner.life) this.nearMissBanner = null;
+    }
   }
 
   update(dt, input) {
@@ -131,6 +156,7 @@ export class World {
     if (this.status !== 'playing') return;
 
     this.time += dt;
+    updateTideShadow(this.tideShadow, this.time);
     this.bellRemaining -= dt;
     if (this.bellRemaining <= 0) {
       this.bellRemaining = 0;
@@ -177,14 +203,24 @@ export class World {
     return res;
   }
 
-  onNearMiss(guard) {
+  onNearMiss(guard, peak = null) {
     this.nearMisses += 1;
     this.stats.nearMisses = this.nearMisses;
     this.bonus += PLAYER.nearMissBonus;
     this.flash = 0.35;
     this.flashTone = 'ok';
     this.sound('near');
-    this.toast(`NEAR MISS +$${PLAYER.nearMissBonus} - SUSPICION RECOVERED`, 'ok');
+    const peakValue = Math.round(peak ?? guard?.peakSuspicion ?? guard?.suspicion ?? 0);
+    const currentValue = Math.round(guard?.suspicion ?? 0);
+    this.nearMissBanner = {
+      guardName: guard?.name || 'KEEPER',
+      peak: peakValue,
+      current: currentValue,
+      bonus: PLAYER.nearMissBonus,
+      t: 0,
+      life: 3.6,
+    };
+    this.toast(`NEAR MISS +$${PLAYER.nearMissBonus} - ${guard?.name || 'KEEPER'} ${peakValue}% → ${currentValue}%`, 'ok');
     if (guard && this.learning) {
       const px = this.player.x;
       const py = this.player.y;
@@ -205,6 +241,7 @@ export class World {
     guard.collars += 1;
     guard.state = 'return';
     guard.suspicion = 35;
+    guard.peakSuspicion = 35;
     guard.nearMissArmed = false;
     guard.lostTimer = 0;
     guard.investigate = null;
